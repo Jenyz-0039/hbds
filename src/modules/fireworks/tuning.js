@@ -1,0 +1,20 @@
+// Adjust these values independently when refining the animation.
+export const motion = {
+  particleCount: 900,
+  centerParticleCount: 460,
+  centerAmbientFraction: 0.72,
+  followYawLimit: 0.2,
+  dragTurnsPerScreen: 0.85,
+  spreadSpeed: 1.05,
+  speedRandomness: 0.72,
+  directionRandomness: 0.24,
+  gravity: 0.62,
+  airDrag: 0.72,
+  sparkLifeMin: 1.25,
+  sparkLifeMax: 4.8,
+  ambientFraction: 0.4,
+  frameSize: 0.65,
+  frameMorphDuration: 1.25,
+  frameStagger: 0.05,
+  frameTravelDuration: 1.85,
+};

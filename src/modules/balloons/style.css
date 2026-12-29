@@ -1,0 +1,11 @@
+.balloons{padding:0;background:radial-gradient(ellipse at 48% 35%,#fdfaff 0,#e8e3fb 48%,#c9e6fa 100%);color:#705476;min-height:calc(100dvh - 122px)}
+.balloon-heading{position:absolute;z-index:2;top:20px;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;pointer-events:none}.balloon-heading p{margin:0 0 5px;color:#b07da5;font-size:.82rem;letter-spacing:.2em}.balloon-heading h1{margin:0;font-size:clamp(1.2rem,2.2vw,2rem);font-weight:500;letter-spacing:.1em}
+.balloon-canvas{display:block;width:100%;height:calc(100dvh - 122px);min-height:500px;touch-action:none;cursor:grab}.balloon-canvas:active{cursor:grabbing}
+.balloon-controls{position:absolute;z-index:3;bottom:47px;left:50%;transform:translateX(-50%);display:flex;gap:9px;align-items:center;white-space:nowrap}.balloon-controls button{border:1px solid #c597ba;background:#ffffffb8;color:#795873;border-radius:30px;padding:9px 17px;box-shadow:0 4px 14px #986b9920}.balloon-controls button.on,.balloon-controls .primary{background:#bd86ae;color:white;border-color:#bd86ae}.balloon-controls button:disabled{opacity:.48}.balloon-controls .turns{display:flex;gap:5px;margin-left:10px}.balloon-controls .turns button{font-size:1.5rem;line-height:1;padding:5px 14px}.balloon-tip{position:absolute;z-index:2;bottom:11px;left:0;right:0;text-align:center;margin:0;font-size:.8rem;color:#896d8d;pointer-events:none}
+@media(max-width:900px){.balloon-heading{top:12px}.balloon-controls{bottom:45px;gap:4px}.balloon-controls button{padding:7px 10px;font-size:.8rem}}
+
+.balloon-controls .turns[hidden]{display:none!important}
+
+.balloons{transition:background 1s ease}.balloons[data-mode=bundle]{background:radial-gradient(ellipse at 50% 42%,#e5f5ff 0,#bee0ff 60%,#a8d3f9 100%)}.balloons[data-mode=bundle] .balloon-heading p{color:#648caf}.balloons[data-mode=bundle] .balloon-heading h1{color:#547aa2}.balloons[data-mode=bundle] .balloon-controls .select,.balloons[data-mode=bundle] .balloon-controls .all,.balloons[data-mode=bundle] .balloon-controls .bind{display:none}.balloons[data-mode=scatter] .balloon-controls .return{display:none}.balloons[data-mode=bundle] .balloon-controls .return{background:#f9fcff;color:#4c79a0;border-color:#a9cce5}
+
+.balloons{height:100dvh;min-height:100dvh}.balloon-canvas{height:100dvh;min-height:0}.balloon-heading{display:none}
