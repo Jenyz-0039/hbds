@@ -1,51 +1,63 @@
 import './style.css';
-import { appStore } from './core/store.js';
-import { assets, AssetManager } from './core/assets.js';
+import { assets } from './core/assets.js';
 import { AudioManager } from './core/audio.js';
 import { ModuleHost } from './core/moduleHost.js';
 import { createFireworksModule } from './modules/fireworks/index.js';
 import { createBalloonsModule } from './modules/balloons/index.js';
-import { createLetterModule } from './modules/letter/index.js';
 
-const ids = ['fireworks', 'balloons', 'letter'];
-const labels = { fireworks: '烟花与照片', balloons: '气球花束', letter: '手写信封' };
 const app = document.querySelector('#app');
-app.innerHTML = `<header class="topbar"><div class="brand">给你的生日祝福 <span>框架预览</span></div><nav class="chapter-nav" aria-label="模块切换"></nav><button class="music-toggle" type="button">音乐素材待接入</button></header><main id="module-root"></main><button class="next-chapter" type="button">第二幕 · 气球 →</button><footer><span>毛坯版本 · 交互结构预览</span><span class="progress">模块 1 / 3</span></footer>`;
+app.innerHTML = `
+  <main id="module-root"></main>
+  <button class="music-toggle corner-control" type="button" aria-label="静音" aria-pressed="false" title="静音">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9h4l5-4v14l-5-4H4z"/>
+      <path class="sound-waves" d="M16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/>
+      <path class="sound-off" d="m16 10 5 5m0-5-5 5"/>
+    </svg>
+  </button>
+  <button class="next-chapter corner-control" type="button" aria-label="前往气球" title="前往气球" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14m-6-6 6 6-6 6"/>
+    </svg>
+  </button>
+`;
+
+const musicToggle = app.querySelector('.music-toggle');
 const nextChapter = app.querySelector('.next-chapter');
-nextChapter.disabled = true;
-nextChapter.tabIndex = -1;
-nextChapter.setAttribute('aria-hidden', 'true');
-let chapterTransitioning = false;
-nextChapter.onclick = async () => {
-  if (chapterTransitioning || nextChapter.disabled) return;
-  chapterTransitioning = true;
-  nextChapter.disabled = true;
-  try { appStore.update({ activeModule: 'balloons' }); await host.pending; }
-  finally { chapterTransitioning = false; }
+let needsAudioGesture = false;
+const audio = new AudioManager((state) => {
+  needsAudioGesture = state === 'blocked';
+});
+audio.setSource(assets.music);
+audio.play();
+
+musicToggle.onclick = () => {
+  const muted = !audio.element.muted;
+  audio.element.muted = muted;
+  musicToggle.setAttribute('aria-pressed', String(muted));
+  musicToggle.title = muted ? '取消静音' : '静音';
+  if (!muted && audio.element.paused) audio.play();
 };
-function revealNextChapter() {
-  nextChapter.disabled = false;
-  nextChapter.tabIndex = 0;
-  nextChapter.setAttribute('aria-hidden', 'false');
-  nextChapter.classList.add('ready');
+
+function retryAutoplay(event) {
+  if (needsAudioGesture && !audio.element.muted && !musicToggle.contains(event.target)) {
+    audio.play();
+  }
 }
-const nav = app.querySelector('.chapter-nav');
-ids.forEach((id, i) => { const button = document.createElement('button'); button.textContent = `${i + 1} ${labels[id]}`; button.dataset.module = id; button.onclick = () => appStore.update({ activeModule: id }); nav.append(button); });
-const audio = new AudioManager((music) => appStore.update({ music })); audio.setSource(assets.music);
-const assetManager = new AssetManager();
-const host = new ModuleHost(document.querySelector('#module-root'), {
-  fireworks: () => createFireworksModule({ audio, onGreeting: revealNextChapter, onComplete: () => complete('fireworks') }),
-  balloons: () => createBalloonsModule({ onComplete: () => complete('balloons') }),
-  letter: () => createLetterModule({ onComplete: () => complete('letter') }),
+window.addEventListener('click', retryAutoplay, { capture: true });
+
+const host = new ModuleHost(app.querySelector('#module-root'), {
+  fireworks: () => createFireworksModule({ onComplete: () => { nextChapter.hidden = false; } }),
+  balloons: createBalloonsModule,
 });
-function complete(id) { appStore.update({ completed: { ...appStore.get().completed, [id]: true } }); }
-let previous;
-appStore.subscribe((state) => {
-  if (previous !== state.activeModule) { previous = state.activeModule; host.show(state.activeModule); }
-  nav.querySelectorAll('button').forEach((button) => { button.classList.toggle('active', button.dataset.module === state.activeModule); button.classList.toggle('done', state.completed[button.dataset.module]); button.setAttribute('aria-current', button.dataset.module === state.activeModule ? 'page' : 'false'); });
-  const music = app.querySelector('.music-toggle'); music.textContent = ({ unavailable: '音乐素材待接入', paused: '播放音乐', playing: '暂停音乐', blocked: '点击重试音乐' })[state.music]; music.disabled = state.music === 'unavailable';
-  app.querySelector('.progress').textContent = `模块 ${ids.indexOf(state.activeModule) + 1} / 3`;
+
+nextChapter.onclick = async () => {
+  nextChapter.hidden = true;
+  await host.show('balloons');
+};
+host.show('fireworks');
+
+window.addEventListener('beforeunload', () => {
+  host.dispose();
+  audio.dispose();
 });
-app.querySelector('.music-toggle').onclick = () => audio.toggle();
-assetManager.preload(assets.photos.map((photo) => photo.src), (assetProgress) => appStore.update({ assetProgress })).catch(console.error);
-window.addEventListener('beforeunload', () => { host.dispose(); audio.dispose(); });

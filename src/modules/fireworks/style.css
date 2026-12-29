@@ -1,26 +1,13 @@
-body:has(.fireworks) .topbar,body:has(.fireworks) footer{display:none}
-body:has(.fireworks) #app{background:#070817}
-body:has(.fireworks) main{min-height:100dvh}
-.module.fireworks{height:100dvh;min-height:0;padding:0;background:#070817 url('/fireworks/night-sea.png') center center/cover no-repeat;isolation:isolate}
+#module-root,.module.fireworks{background:#070817 url('/fireworks/night-sea.png') center center/cover no-repeat}
+.module.fireworks{height:100dvh;isolation:isolate}
 .fireworks-stage{position:absolute;inset:0;z-index:1;cursor:crosshair}
 .fireworks-stage canvas{width:100%;height:100%;display:block}
-.fireworks-start{position:absolute;z-index:3;left:50%;top:64%;transform:translate(-50%,-50%);padding:16px 28px;border:4px solid #ffd7b2;border-radius:0;background:#422e4b;color:#fff1ce;font:bold clamp(12px,1.25vw,18px) monospace;letter-spacing:.12em;box-shadow:0 0 0 4px #1b172d,0 0 0 8px #edaaad,8px 8px 0 8px #090b19;text-shadow:2px 2px #b86c7c;image-rendering:pixelated;animation:buttonGlow 2s steps(2,end) infinite}
-.fireworks-start:hover{background:#75445b;color:#fff;box-shadow:0 0 0 4px #1b172d,0 0 0 8px #ffe5af,0 0 24px #ffb6a8}
-.fireworks[data-phase=burst] .fireworks-start,.fireworks[data-phase=explore] .fireworks-start,.fireworks[data-phase=fading] .fireworks-start,.fireworks[data-phase=greeting] .fireworks-start,.fireworks[data-phase=done] .fireworks-start{pointer-events:none;animation:startOut .5s steps(5,end) forwards}
-.fireworks-status{position:absolute;z-index:2;left:24px;bottom:20px;display:flex;gap:20px;align-items:center;color:#ffe8ce;font:12px monospace;letter-spacing:.05em;text-shadow:2px 2px #101124;opacity:0;transition:opacity .3s ease-out;pointer-events:none}
-.fireworks[data-phase=explore] .fireworks-status,.fireworks[data-phase=greeting] .fireworks-status,.fireworks[data-phase=done] .fireworks-status{opacity:1}
-.fireworks-count{padding:7px 10px;border:2px solid #e6adac;background:#16172cc7;white-space:nowrap}
 .fireworks-modal[hidden]{display:none}
 .fireworks-modal{position:absolute;z-index:5;inset:0;display:grid;place-items:center;background:#050715bb;padding:24px}
 .fireworks-modal-card{position:relative;width:min(440px,85vw);padding:22px;background:#25233d;border:8px solid #ffc5bd;box-shadow:0 0 0 8px #8e6278,16px 16px 0 #050613;color:#fff0ce;text-align:center;animation:modalIn .3s cubic-bezier(.23,1,.32,1)}
 .fireworks-modal-image{height:auto;background:#151a30;border:6px solid #47364c;display:grid;place-items:center;overflow:hidden}
 .fireworks-modal-image img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;grid-area:1/1}
-.fireworks-modal-number{grid-area:1/1;font:bold clamp(55px,12vw,100px) monospace;color:#ebd4c3}
-.fireworks-modal-image img:not([hidden])+.fireworks-modal-number{display:none}
-.fireworks-modal-card p{font:14px monospace;margin:16px 0 0}
 .fireworks-close{position:absolute;right:-18px;top:-22px;width:40px;height:40px;border:3px solid #ffe0b6;border-radius:0;background:#52354d;color:white;font:28px monospace;line-height:1}
-@keyframes buttonGlow{50%{filter:brightness(1.17)}}
-@keyframes startOut{to{opacity:0;transform:translate(-50%,-50%) scale(.92);filter:blur(4px)}}
 @keyframes modalIn{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:700px){.module.fireworks{height:100dvh;background-size:auto 100%;background-position:center}.fireworks-status{left:12px;right:12px;bottom:12px;gap:8px;font-size:10px}.fireworks-hint{max-width:55%}}
-@media(prefers-reduced-motion:reduce){.fireworks-start{animation:none}.fireworks-modal-card{animation:none}.fireworks-status{transition:none}}
+@media(max-width:700px){#module-root,.module.fireworks{background-size:auto 100%}}
+@media(prefers-reduced-motion:reduce){.fireworks-modal-card{animation:none}}

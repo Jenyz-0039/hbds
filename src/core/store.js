@@ -13,7 +13,7 @@ export function createStore(initial) {
 
 export const appStore = createStore({
   activeModule: 'fireworks',
-  completed: { fireworks: false, balloons: false, letter: false },
+  completed: { fireworks: false, balloons: false },
   music: 'unavailable',
   assetProgress: 1,
 });

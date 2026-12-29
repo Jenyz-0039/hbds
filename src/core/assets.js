@@ -3,7 +3,6 @@ export const assets = {
   music: `${import.meta.env.BASE_URL}audio/background-music.flac`,
   photos: Array.from({ length: 20 }, (_, i) => ({ id: `photo-${i + 1}`, src: null })),
   balloons: [],
-  envelope: { back: null, pocket: null, flap: null, letter: null },
 };
 
 export class AssetManager {

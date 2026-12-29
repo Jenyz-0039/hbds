@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { photos } from './photos.js';
-import { createPixelMusic } from './music.js';
 import { motion } from './tuning.js';
 import './style.css';
 
@@ -65,12 +64,12 @@ function textDots() {
   return { dots, columns };
 }
 
-export function createFireworksModule({ onComplete, onGreeting, audio }) {
+export function createFireworksModule({ onComplete }) {
   let root, stage, scene, camera, renderer, world, observer, raf = 0;
-  let phase = 'ready', started = 0, textStarted = 0, fadeStarted = 0;
+  let phase = 'burst', started = 0, textStarted = 0, fadeStarted = 0;
   let angle = 0, wantedAngle = 0, dragAngle = 0, parallax = 0, zoom = 10, wantedZoom = 10;
   let lastX = null, dragging = false, dragMoved = false, suppressClick = false, open = false;
-  const viewed = new Set(), particles = [], frames = [], lettering = textDots(), dots = lettering.dots, music = createPixelMusic();
+  const viewed = new Set(), particles = [], frames = [], lettering = textDots(), dots = lettering.dots;
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2(), dummy = new THREE.Object3D(), sparkColor = new THREE.Color();
   const textGold = new THREE.Color('#ffdc8b');
   const faceNormal = new THREE.Vector3(), toCamera = new THREE.Vector3(), worldPosition = new THREE.Vector3(), worldQuaternion = new THREE.Quaternion(), instanceMatrix = new THREE.Matrix4();
@@ -151,72 +150,69 @@ export function createFireworksModule({ onComplete, onGreeting, audio }) {
   function draw(now) {
     raf = requestAnimationFrame(draw);
     const elapsed = now - started;
-    if (phase !== 'ready') {
-      particles.forEach((p, i) => {
-        const t = (elapsed - p.b[3]) / 1000 - p.delay;
-        const rise = ease(t / .55), burst = Math.max(0, t - .55);
-        const seed = i < photos.length ? frames[i] : null;
-        let visible = t > 0;
-        if (seed) {
-          const target = seed.userData.destination;
-          const travel = ease(burst / motion.frameTravelDuration);
-          // The frame and its seed read this exact position each frame.
-          dummy.position.set(
-            THREE.MathUtils.lerp(p.b[0], target.x, travel),
-            -3.8 + (p.b[1] + 3.8) * rise + (target.y - p.b[1]) * travel + Math.sin(travel * Math.PI) * .18,
-            THREE.MathUtils.lerp(p.b[2], target.z, travel),
+    particles.forEach((p, i) => {
+      const t = (elapsed - p.b[3]) / 1000 - p.delay;
+      const rise = ease(t / .55), burst = Math.max(0, t - .55);
+      const seed = i < photos.length ? frames[i] : null;
+      let visible = t > 0;
+      if (seed) {
+        const target = seed.userData.destination;
+        const travel = ease(burst / motion.frameTravelDuration);
+        // The frame and its seed read this exact position each frame.
+        dummy.position.set(
+          THREE.MathUtils.lerp(p.b[0], target.x, travel),
+          -3.8 + (p.b[1] + 3.8) * rise + (target.y - p.b[1]) * travel + Math.sin(travel * Math.PI) * .18,
+          THREE.MathUtils.lerp(p.b[2], target.z, travel),
+        );
+        const morph = ease((burst - seed.userData.morphAt) / motion.frameMorphDuration);
+        seed.position.copy(dummy.position);
+        seed.scale.setScalar(Math.max(.001, p.size / (seed.geometry.parameters.width || 1) * (1 - morph) + morph));
+        seed.material.opacity = morph;
+        seed.visible = phase !== 'greeting' && phase !== 'done' && burst >= seed.userData.morphAt;
+        visible = visible && morph < .97;
+      } else {
+        const age = p.ambient ? 2.9 * (1 - Math.exp(-burst / 2.9)) : burst;
+        const travel = (1 - Math.exp(-motion.airDrag * age)) / motion.airDrag;
+        dummy.position.set(
+          p.b[0] + p.vx * travel + (p.ambient ? Math.sin(burst * .7 + i) * .025 : 0),
+          -3.8 + (p.b[1] + 3.8) * rise + p.vy * travel - motion.gravity * age * age * (p.ambient ? .24 : .5),
+          p.b[2] + p.vz * travel,
+        );
+        if (p.neighbor >= 0) {
+          const target = frames[p.neighbor].userData.destination;
+          const blend = ease(burst / 3.2) * .78;
+          dummy.position.lerp(
+            worldPosition.set(
+              target.x + Math.cos(p.offsetAngle) * p.offsetRadius,
+              target.y + Math.sin(p.offsetAngle) * p.offsetRadius,
+              target.z + p.offsetZ,
+            ),
+            blend,
           );
-          const morph = ease((burst - seed.userData.morphAt) / motion.frameMorphDuration);
-          seed.position.copy(dummy.position);
-          seed.scale.setScalar(Math.max(.001, p.size / (seed.geometry.parameters.width || 1) * (1 - morph) + morph));
-          seed.material.opacity = morph;
-          seed.visible = phase !== 'greeting' && phase !== 'done' && burst >= seed.userData.morphAt;
-          visible = visible && morph < .97;
-        } else {
-          const age = p.ambient ? 2.9 * (1 - Math.exp(-burst / 2.9)) : burst;
-          const travel = (1 - Math.exp(-motion.airDrag * age)) / motion.airDrag;
-          dummy.position.set(
-            p.b[0] + p.vx * travel + (p.ambient ? Math.sin(burst * .7 + i) * .025 : 0),
-            -3.8 + (p.b[1] + 3.8) * rise + p.vy * travel - motion.gravity * age * age * (p.ambient ? .24 : .5),
-            p.b[2] + p.vz * travel,
-          );
-          if (p.neighbor >= 0) {
-            const target = frames[p.neighbor].userData.destination;
-            const blend = ease(burst / 3.2) * .78;
-            dummy.position.lerp(
-              worldPosition.set(
-                target.x + Math.cos(p.offsetAngle) * p.offsetRadius,
-                target.y + Math.sin(p.offsetAngle) * p.offsetRadius,
-                target.z + p.offsetZ,
-              ),
-              blend,
-            );
-          }
-          visible = visible && (p.ambient || burst < p.life);
         }
-        const fade = seed ? 1 : p.ambient ? .65 : clamp((p.life - burst) / .9, 0, 1);
-        const flicker = .76 + .24 * Math.sin(burst * p.twinkle + i);
-        const textFocus = phase === 'greeting' || phase === 'done'
-          ? 1 - .75 * ease((now - textStarted) / 1800) : 1;
-        const strength = Math.max(0, fade * flicker * p.brightness * textFocus);
-        sparkMesh.setColorAt(i, sparkColor.copy(p.color).multiplyScalar(strength));
-        if (p.inText) visible = false;
-        dummy.scale.setScalar(visible ? p.size * (.5 + .5 * strength) : .00001);
-        dummy.updateMatrix(); sparkMesh.setMatrixAt(i, dummy.matrix);
-      });
-      sparkMesh.instanceMatrix.needsUpdate = true; sparkMesh.instanceColor.needsUpdate = true;
-      if (phase === 'fading') {
-        const frameOpacity = 1 - ease((now - fadeStarted) / 550);
-        frames.forEach(mesh => { mesh.material.opacity *= frameOpacity; mesh.visible = frameOpacity > .001; });
-        if (frameOpacity <= .001) {
-          frames.forEach(mesh => { mesh.visible = false; mesh.material.opacity = 0; });
-          beginGreeting(now);
-        }
+        visible = visible && (p.ambient || burst < p.life);
       }
-      if (phase === 'burst' && elapsed > 6100) {
-        phase = 'explore'; root.dataset.phase = phase;
-        root.querySelector('.fireworks-hint').textContent = '移动鼠标旋转 · 滚轮调整远近 · 点击相框';
+      const fade = seed ? 1 : p.ambient ? .65 : clamp((p.life - burst) / .9, 0, 1);
+      const flicker = .76 + .24 * Math.sin(burst * p.twinkle + i);
+      const textFocus = phase === 'greeting' || phase === 'done'
+        ? 1 - .75 * ease((now - textStarted) / 1800) : 1;
+      const strength = Math.max(0, fade * flicker * p.brightness * textFocus);
+      sparkMesh.setColorAt(i, sparkColor.copy(p.color).multiplyScalar(strength));
+      if (p.inText) visible = false;
+      dummy.scale.setScalar(visible ? p.size * (.5 + .5 * strength) : .00001);
+      dummy.updateMatrix(); sparkMesh.setMatrixAt(i, dummy.matrix);
+    });
+    sparkMesh.instanceMatrix.needsUpdate = true; sparkMesh.instanceColor.needsUpdate = true;
+    if (phase === 'fading') {
+      const frameOpacity = 1 - ease((now - fadeStarted) / 550);
+      frames.forEach(mesh => { mesh.material.opacity *= frameOpacity; mesh.visible = frameOpacity > .001; });
+      if (frameOpacity <= .001) {
+        frames.forEach(mesh => { mesh.visible = false; mesh.material.opacity = 0; });
+        beginGreeting(now);
       }
+    }
+    if (phase === 'burst' && elapsed > 6100) {
+      phase = 'explore'; root.dataset.phase = phase;
     }
     angle += (wantedAngle - angle) * .055; world.rotation.y = angle;
     zoom += (wantedZoom - zoom) * .09;
@@ -248,7 +244,6 @@ export function createFireworksModule({ onComplete, onGreeting, audio }) {
 
   function beginGreeting(now) {
     phase = 'greeting'; root.dataset.phase = phase; textStarted = now;
-    onGreeting?.();
     world.updateMatrixWorld(true);
     const candidates = particles.map((p, i) => ({ p, i })).filter(({ p }) => p.ambient && p.neighbor < 0);
     // Reuse visible firework sparks as the sources of the letter pixels.
@@ -277,42 +272,36 @@ export function createFireworksModule({ onComplete, onGreeting, audio }) {
     return null;
   }
 
-  function closeModal() { root.querySelector('.fireworks-modal').hidden = true; open = false; }
+  function closeModal() {
+    root.querySelector('.fireworks-modal').hidden = true;
+    open = false;
+    if (viewed.size === photos.length) {
+      phase = 'fading'; root.dataset.phase = phase; fadeStarted = performance.now();
+      stage.style.cursor = 'default';
+      wantedAngle = Math.round(wantedAngle / (Math.PI * 2)) * Math.PI * 2;
+    }
+  }
   function showPhoto(photo) {
     viewed.add(photo.id); open = true;
     const modal = root.querySelector('.fireworks-modal'), image = modal.querySelector('img');
-    modal.querySelector('.fireworks-modal-number').textContent = String(photo.id).padStart(2, '0');
-    image.hidden = !photo.src; if (photo.src) { image.src = photo.src; image.alt = photo.alt; }
+    image.src = photo.src; image.alt = photo.alt;
     modal.querySelector('.fireworks-modal-card').style.width =
       `${Math.min(500, window.innerWidth * .85, window.innerHeight * .58 * photo.aspect + 56)}px`;
     modal.querySelector('.fireworks-modal-image').style.aspectRatio = String(photo.aspect);
     modal.hidden = false; modal.querySelector('.fireworks-close').focus();
-    root.querySelector('.fireworks-count').textContent = `${viewed.size} / 20 已查看`;
-    if (viewed.size === 20) root.querySelector('.fireworks-hint').textContent = '全部看完了 · 关闭相框后点击旁边的夜空';
   }
   function stageClick(event) {
     if (suppressClick) { suppressClick = false; return; }
     if (phase !== 'explore' || open) return;
     const hit = interactiveFrame(event);
     if (hit) showPhoto(hit.userData.photo);
-    else if (viewed.size === 20) {
-      phase = 'fading'; root.dataset.phase = phase; fadeStarted = performance.now();
-      stage.style.cursor = 'default';
-      wantedAngle = Math.round(wantedAngle / (Math.PI * 2)) * Math.PI * 2;
-      root.querySelector('.fireworks-hint').textContent = '愿每一道光，都为你而来';
-    }
   }
   function mount(container) {
     root = document.createElement('section'); root.className = 'module fireworks'; root.dataset.phase = phase;
-    root.innerHTML = `<div class="fireworks-stage" aria-label="像素烟花与照片星海"></div><button class="fireworks-start" type="button">CLICK TO START</button>
-      <div class="fireworks-status" aria-live="polite"><span class="fireworks-count">0 / 20 已查看</span><span class="fireworks-hint">等待烟花升起</span></div>
-      <div class="fireworks-modal" hidden><div class="fireworks-modal-card" role="dialog" aria-modal="true" aria-label="照片预览"><button class="fireworks-close" type="button" aria-label="关闭">×</button><div class="fireworks-modal-image"><img hidden alt=""><span class="fireworks-modal-number">01</span></div><p>珍藏的瞬间</p></div></div>`;
+    root.innerHTML = `<div class="fireworks-stage" aria-label="像素烟花与照片星海"></div>
+      <div class="fireworks-modal" hidden><div class="fireworks-modal-card" role="dialog" aria-modal="true" aria-label="照片预览"><button class="fireworks-close" type="button" aria-label="关闭">×</button><div class="fireworks-modal-image"><img alt=""></div></div></div>`;
     container.append(root); stage = root.querySelector('.fireworks-stage'); setupScene();
-    root.querySelector('.fireworks-start').onclick = () => {
-      if (phase !== 'ready') return;
-      phase = 'burst'; root.dataset.phase = phase; started = performance.now();
-      if (audio.source) audio.play(); else music.play();
-    };
+    started = performance.now();
     stage.addEventListener('pointerdown', e => {
       if (phase !== 'explore' || open || interactiveFrame(e)) return;
       dragging = true; dragMoved = false; lastX = e.clientX; stage.setPointerCapture(e.pointerId);
@@ -344,7 +333,7 @@ export function createFireworksModule({ onComplete, onGreeting, audio }) {
     raf = requestAnimationFrame(draw);
   }
   return {
-    prepare, mount, suspend() { cancelAnimationFrame(raf); raf = 0; music.stop(); },
+    prepare, mount, suspend() { cancelAnimationFrame(raf); raf = 0; },
     resume() { if (renderer && !raf) raf = requestAnimationFrame(draw); },
     unmount() {
       cancelAnimationFrame(raf); raf = 0; observer?.disconnect(); root?.remove();
@@ -352,6 +341,6 @@ export function createFireworksModule({ onComplete, onGreeting, audio }) {
       sparkMesh?.geometry.dispose(); sparkMesh?.material.dispose(); textMesh?.geometry.dispose(); textMesh?.material.dispose();
       renderer?.dispose(); frames.length = 0; particles.length = 0; renderer = null; root = null;
     },
-    dispose() { music.dispose(); photos.forEach(photo => photo.texture?.dispose()); },
+    dispose() { photos.forEach(photo => photo.texture?.dispose()); },
   };
 }
