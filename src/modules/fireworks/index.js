@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { photos } from './photos.js';
 import { motion } from './tuning.js';
+import { createCanvasRenderer } from './canvasRenderer.js';
 import './style.css';
 
 const palette = ['#ffc2d2', '#ff9e9b', '#ffc287', '#ffe4a1', '#9cdbc7'];
@@ -13,11 +14,11 @@ const ease = (v) => 1 - (1 - clamp(v, 0, 1)) ** 3;
 
 function makeTexture(photo, color, image) {
   const longest = 1024, border = 18;
-  const scale = longest / Math.max(image.width, image.height);
-  const innerWidth = Math.round(image.width * scale), innerHeight = Math.round(image.height * scale);
+  const scale = longest / Math.max(image.naturalWidth, image.naturalHeight);
+  const innerWidth = Math.round(image.naturalWidth * scale), innerHeight = Math.round(image.naturalHeight * scale);
   const canvas = document.createElement('canvas');
   canvas.width = innerWidth + border * 2; canvas.height = innerHeight + border * 2;
-  photo.aspect = image.width / image.height;
+  photo.aspect = image.naturalWidth / image.naturalHeight;
   photo.frameAspect = canvas.width / canvas.height;
   const c = canvas.getContext('2d');
   c.fillStyle = color; c.fillRect(0, 0, canvas.width, canvas.height);
@@ -76,22 +77,46 @@ export function createFireworksModule({ onComplete }) {
   const textSources = [];
   let sparkMesh, textMesh;
 
-  async function prepare() {
-    // Finish decoding and calculating every aspect ratio before the opening scene mounts.
-    for (const [index, photo] of photos.entries()) {
-      const image = new Image();
-      image.src = photo.src;
-      await image.decode();
-      const oriented = await createImageBitmap(image, { imageOrientation: 'from-image' });
-      photo.texture = makeTexture(photo, palette[index % 4], oriented);
-      oriented.close();
+  async function loadPhotos() {
+    const pending = frames.slice().entries();
+    async function loadNext() {
+      for (const [index, frame] of pending) {
+        if (!root) return;
+        const { photo, area } = frame.userData;
+        const image = new Image();
+        image.src = photo.src;
+        try {
+          await image.decode();
+          if (!root) return;
+          const texture = makeTexture(photo, palette[index % 4], image);
+          frame.geometry.dispose();
+          frame.geometry = frameGeometry(area, photo.frameAspect);
+          frame.material.color.set(0xffffff);
+          frame.material.map = texture;
+          frame.material.needsUpdate = true;
+        } catch (error) {
+          console.warn('照片加载失败', photo.src, error);
+        }
+      }
     }
+    await Promise.all(Array.from({ length: 4 }, loadNext));
+  }
+
+  function frameGeometry(area, aspect = 1) {
+    return new THREE.PlaneGeometry(Math.sqrt(area * aspect), Math.sqrt(area / aspect));
   }
 
   function setupScene() {
     scene = new THREE.Scene(); world = new THREE.Group(); scene.add(world);
     camera = new THREE.PerspectiveCamera(50, 1, .1, 100); camera.position.z = zoom;
-    renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', { alpha: true, antialias: false });
+    try {
+      if (context) renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: false });
+    } catch (error) {
+      console.warn('WebGL 初始化失败', error);
+    }
+    renderer ??= createCanvasRenderer(frames);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6)); stage.append(renderer.domElement);
     const cube = new THREE.BoxGeometry(1, 1, 1);
     const totalParticles = motion.particleCount + motion.centerParticleCount;
@@ -126,9 +151,9 @@ export function createFireworksModule({ onComplete }) {
       const theta = n / (ring === 2 ? 4 : 8) * Math.PI * 2 + (ring === 1 ? .19 : 0);
       const size = [.86, .72, .6][ring] * (1 + i % 3 * .11) * motion.frameSize;
       const area = size * size * .81;
-      const width = Math.sqrt(area * photo.frameAspect);
-      const height = Math.sqrt(area / photo.frameAspect);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: photo.texture, side: THREE.DoubleSide, transparent: true, opacity: 0 }));
+      const mesh = new THREE.Mesh(frameGeometry(area), new THREE.MeshBasicMaterial({
+        color: palette[i % 4], side: THREE.DoubleSide, transparent: true, opacity: 0,
+      }));
       mesh.position.set(
         Math.cos(theta) * [2.1, 3.8, 5.1][ring] + Math.sin(i * 8.7) * .15,
         Math.sin(theta) * [1, 1.95, 2.5][ring] + .65 + Math.cos(i * 5.3) * .12,
@@ -136,6 +161,7 @@ export function createFireworksModule({ onComplete }) {
       );
       mesh.rotation.set((i % 3 - 1) * .07, (i % 5 - 2) * .07, (i % 4 - 1.5) * .06);
       mesh.userData.photo = photo;
+      mesh.userData.area = area;
       mesh.userData.destination = mesh.position.clone();
       mesh.userData.seed = particles[i];
       mesh.userData.morphAt = .65 + i * motion.frameStagger;
@@ -144,6 +170,13 @@ export function createFireworksModule({ onComplete }) {
     textMesh = new THREE.InstancedMesh(cube, new THREE.MeshBasicMaterial({ vertexColors: false }), dots.length);
     textMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); textMesh.visible = false; scene.add(textMesh);
     const resize = () => { const r = stage.getBoundingClientRect(); camera.aspect = r.width / Math.max(r.height, 1); camera.updateProjectionMatrix(); renderer.setSize(r.width, r.height); };
+    canvas.addEventListener('webglcontextlost', () => {
+      if (renderer?.domElement !== canvas) return;
+      renderer.dispose();
+      renderer = createCanvasRenderer(frames);
+      canvas.replaceWith(renderer.domElement);
+      resize();
+    }, { once: true });
     observer = new ResizeObserver(resize); observer.observe(stage); resize();
   }
 
@@ -284,10 +317,14 @@ export function createFireworksModule({ onComplete }) {
   function showPhoto(photo) {
     viewed.add(photo.id); open = true;
     const modal = root.querySelector('.fireworks-modal'), image = modal.querySelector('img');
+    const sizePhoto = (aspect) => {
+      modal.querySelector('.fireworks-modal-card').style.width =
+        `${Math.min(500, window.innerWidth * .85, window.innerHeight * .58 * aspect + 56)}px`;
+      modal.querySelector('.fireworks-modal-image').style.aspectRatio = String(aspect);
+    };
+    image.onload = () => sizePhoto(image.naturalWidth / image.naturalHeight);
     image.src = photo.src; image.alt = photo.alt;
-    modal.querySelector('.fireworks-modal-card').style.width =
-      `${Math.min(500, window.innerWidth * .85, window.innerHeight * .58 * photo.aspect + 56)}px`;
-    modal.querySelector('.fireworks-modal-image').style.aspectRatio = String(photo.aspect);
+    sizePhoto(photo.aspect ?? 1);
     modal.hidden = false; modal.querySelector('.fireworks-close').focus();
   }
   function stageClick(event) {
@@ -331,16 +368,17 @@ export function createFireworksModule({ onComplete }) {
     root.querySelector('.fireworks-modal').onclick = e => { if (e.target.classList.contains('fireworks-modal')) closeModal(); };
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && open) closeModal(); });
     raf = requestAnimationFrame(draw);
+    void loadPhotos();
   }
   return {
-    prepare, mount, suspend() { cancelAnimationFrame(raf); raf = 0; },
+    mount, suspend() { cancelAnimationFrame(raf); raf = 0; },
     resume() { if (renderer && !raf) raf = requestAnimationFrame(draw); },
     unmount() {
       cancelAnimationFrame(raf); raf = 0; observer?.disconnect(); root?.remove();
-      frames.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
-      sparkMesh?.geometry.dispose(); sparkMesh?.material.dispose(); textMesh?.geometry.dispose(); textMesh?.material.dispose();
+      frames.forEach(m => { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); });
+      sparkMesh?.geometry.dispose(); sparkMesh?.material.dispose(); textMesh?.material.dispose();
       renderer?.dispose(); frames.length = 0; particles.length = 0; renderer = null; root = null;
     },
-    dispose() { photos.forEach(photo => photo.texture?.dispose()); },
+    dispose() { if (root) this.unmount(); },
   };
 }
