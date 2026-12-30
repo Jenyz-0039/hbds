@@ -1,7 +1,7 @@
 export class AudioManager {
   constructor(onChange) {
     this.element = new Audio();
-    this.element.preload = 'metadata';
+    this.element.preload = 'auto';
     this.element.loop = true;
     this.element.volume = 0.65;
     this.onChange = onChange;

@@ -37,8 +37,8 @@ button:disabled { cursor: not-allowed; }
   right: max(16px, env(safe-area-inset-right));
 }
 
-.music-toggle[aria-pressed="false"] .sound-off,
-.music-toggle[aria-pressed="true"] .sound-waves { display: none; }
+.music-toggle[data-silent="false"] .sound-off,
+.music-toggle[data-silent="true"] .sound-waves { display: none; }
 
 .next-chapter {
   right: max(20px, env(safe-area-inset-right));

@@ -8,7 +8,7 @@ import { createBalloonsModule } from './modules/balloons/index.js';
 const app = document.querySelector('#app');
 app.innerHTML = `
   <main id="module-root"></main>
-  <button class="music-toggle corner-control" type="button" aria-label="静音" aria-pressed="false" title="静音">
+  <button class="music-toggle corner-control" type="button" aria-label="播放音乐" data-silent="true" title="播放音乐">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 9h4l5-4v14l-5-4H4z"/>
       <path class="sound-waves" d="M16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/>
@@ -24,27 +24,39 @@ app.innerHTML = `
 
 const musicToggle = app.querySelector('.music-toggle');
 const nextChapter = app.querySelector('.next-chapter');
-let needsAudioGesture = false;
-const audio = new AudioManager((state) => {
-  needsAudioGesture = state === 'blocked';
-});
+const audio = new AudioManager(updateMusicToggle);
+const music = audio.element;
+music.addEventListener('playing', updateMusicToggle);
+music.addEventListener('pause', updateMusicToggle);
+music.addEventListener('volumechange', updateMusicToggle);
 audio.setSource(assets.music);
-audio.play();
+
+function updateMusicToggle() {
+  const label = music.paused ? '播放音乐' : music.muted ? '取消静音' : '静音';
+  musicToggle.dataset.silent = String(music.paused || music.muted);
+  musicToggle.setAttribute('aria-label', label);
+  musicToggle.title = label;
+}
 
 musicToggle.onclick = () => {
-  const muted = !audio.element.muted;
-  audio.element.muted = muted;
-  musicToggle.setAttribute('aria-pressed', String(muted));
-  musicToggle.title = muted ? '取消静音' : '静音';
-  if (!muted && audio.element.paused) audio.play();
+  if (music.paused) {
+    music.muted = false;
+    audio.play();
+    return;
+  }
+  music.muted = !music.muted;
+  updateMusicToggle();
 };
 
 function retryAutoplay(event) {
-  if (needsAudioGesture && !audio.element.muted && !musicToggle.contains(event.target)) {
+  if (event.isTrusted && music.paused && !music.muted && !musicToggle.contains(event.target)) {
     audio.play();
   }
 }
-window.addEventListener('click', retryAutoplay, { capture: true });
+for (const event of ['pointerup', 'click', 'keydown']) {
+  window.addEventListener(event, retryAutoplay, { capture: true });
+}
+audio.play();
 
 const host = new ModuleHost(app.querySelector('#module-root'), {
   fireworks: () => createFireworksModule({ onComplete: () => { nextChapter.hidden = false; } }),
