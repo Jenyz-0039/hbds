@@ -67,7 +67,7 @@ function textDots() {
 
 export function createFireworksModule({ onComplete }) {
   let root, stage, scene, camera, renderer, world, observer, raf = 0;
-  let phase = 'burst', started = 0, textStarted = 0, fadeStarted = 0;
+  let phase = 'idle', started = 0, textStarted = 0, fadeStarted = 0;
   let angle = 0, wantedAngle = 0, dragAngle = 0, parallax = 0, zoom = 10, wantedZoom = 10;
   let lastX = null, dragging = false, dragMoved = false, suppressClick = false, open = false;
   const viewed = new Set(), particles = [], frames = [], lettering = textDots(), dots = lettering.dots;
@@ -338,7 +338,6 @@ export function createFireworksModule({ onComplete }) {
     root.innerHTML = `<div class="fireworks-stage" aria-label="像素烟花与照片星海"></div>
       <div class="fireworks-modal" hidden><div class="fireworks-modal-card" role="dialog" aria-modal="true" aria-label="照片预览"><button class="fireworks-close" type="button" aria-label="关闭">×</button><div class="fireworks-modal-image"><img alt=""></div></div></div>`;
     container.append(root); stage = root.querySelector('.fireworks-stage'); setupScene();
-    started = performance.now();
     stage.addEventListener('pointerdown', e => {
       if (phase !== 'explore' || open || interactiveFrame(e)) return;
       dragging = true; dragMoved = false; lastX = e.clientX; stage.setPointerCapture(e.pointerId);
@@ -367,12 +366,21 @@ export function createFireworksModule({ onComplete }) {
     root.querySelector('.fireworks-close').onclick = closeModal;
     root.querySelector('.fireworks-modal').onclick = e => { if (e.target.classList.contains('fireworks-modal')) closeModal(); };
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && open) closeModal(); });
-    raf = requestAnimationFrame(draw);
     void loadPhotos();
   }
+
+  function start() {
+    if (phase !== 'idle') return;
+    started = performance.now();
+    phase = 'burst';
+    root.dataset.phase = phase;
+    raf = requestAnimationFrame(draw);
+  }
+
   return {
-    mount, suspend() { cancelAnimationFrame(raf); raf = 0; },
-    resume() { if (renderer && !raf) raf = requestAnimationFrame(draw); },
+    mount, start,
+    suspend() { cancelAnimationFrame(raf); raf = 0; },
+    resume() { if (phase !== 'idle' && renderer && !raf) raf = requestAnimationFrame(draw); },
     unmount() {
       cancelAnimationFrame(raf); raf = 0; observer?.disconnect(); root?.remove();
       frames.forEach(m => { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); });

@@ -8,7 +8,7 @@ import { createBalloonsModule } from './modules/balloons/index.js';
 const app = document.querySelector('#app');
 app.innerHTML = `
   <main id="module-root"></main>
-  <button class="music-toggle corner-control" type="button" aria-label="播放音乐" data-mode="sound" title="播放音乐">
+  <button class="music-toggle corner-control" type="button" aria-label="开始播放" data-mode="play" title="开始播放">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 9h4l5-4v14l-5-4H4z"/>
       <path class="sound-waves" d="M16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/>
@@ -25,25 +25,39 @@ app.innerHTML = `
 
 const musicToggle = app.querySelector('.music-toggle');
 const nextChapter = app.querySelector('.next-chapter');
-let playbackBlocked = false;
-const audio = new AudioManager((state) => {
-  playbackBlocked = state === 'blocked';
-  updateMusicToggle();
-});
+let starting = false;
+let started = false;
+const audio = new AudioManager(updateMusicToggle);
 const music = audio.element;
 music.addEventListener('playing', updateMusicToggle);
 music.addEventListener('pause', updateMusicToggle);
 music.addEventListener('volumechange', updateMusicToggle);
 audio.setSource(assets.music);
+// Skip the nearly silent lead-in and preload from the first audible phrase.
+music.currentTime = 0.35;
 
 function updateMusicToggle() {
-  const label = music.paused ? '播放音乐' : music.muted ? '取消静音' : '静音';
-  musicToggle.dataset.mode = music.muted ? 'muted' : playbackBlocked && music.paused ? 'play' : 'sound';
+  const label = !started ? '开始播放' : music.paused ? '继续播放音乐' : music.muted ? '取消静音' : '静音';
+  musicToggle.dataset.mode = !started || music.paused ? 'play' : music.muted ? 'muted' : 'sound';
   musicToggle.setAttribute('aria-label', label);
   musicToggle.title = label;
 }
 
-musicToggle.onclick = () => {
+musicToggle.onclick = async () => {
+  if (!started) {
+    if (starting) return;
+    starting = true;
+    musicToggle.setAttribute('aria-busy', 'true');
+    // Invoke play in the click handler. It resolves when playback actually begins.
+    if (await audio.play()) {
+      fireworks.start();
+      started = true;
+    }
+    starting = false;
+    musicToggle.removeAttribute('aria-busy');
+    updateMusicToggle();
+    return;
+  }
   if (music.paused) {
     music.muted = false;
     audio.play();
@@ -53,18 +67,9 @@ musicToggle.onclick = () => {
   updateMusicToggle();
 };
 
-function retryAutoplay(event) {
-  if (event.isTrusted && music.paused && !music.muted && !musicToggle.contains(event.target)) {
-    audio.play();
-  }
-}
-for (const event of ['pointerup', 'click', 'keydown']) {
-  window.addEventListener(event, retryAutoplay, { capture: true });
-}
-audio.play();
-
+const fireworks = createFireworksModule({ onComplete: () => { nextChapter.hidden = false; } });
 const host = new ModuleHost(app.querySelector('#module-root'), {
-  fireworks: () => createFireworksModule({ onComplete: () => { nextChapter.hidden = false; } }),
+  fireworks: () => fireworks,
   balloons: createBalloonsModule,
 });
 
